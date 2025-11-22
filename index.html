@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- iOS Web App Ayarları -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-title" content="FitRB Pro">
+    
+    <!-- İkonlar -->
+    <link rel="apple-touch-icon" href="https://i.hizliresim.com/lgmhu5y.jpeg">
+    <link rel="icon" type="image/jpeg" href="https://i.hizliresim.com/onswyvc.jpeg">
+
+    <title>FitRB Pro</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Temel Ayarlar */
+        body {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #020617;
+        }
+        .safe-top { padding-top: env(safe-area-inset-top); }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Animasyonlar */
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-up { animation: fadeUp 0.4s ease-out forwards; }
+        @keyframes pulse-slow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.8; } }
+        .animate-pulse-logo { animation: pulse-slow 3s infinite ease-in-out; }
+        
+        /* Grafik Çizgisi */
+        .chart-line {
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            animation: drawLine 2s ease-out forwards;
+        }
+        @keyframes drawLine { to { stroke-dashoffset: 0; } }
+
+        /* GARANTİ KARE KUTU YÖNTEMİ (Padding Hack) */
+        .square-wrapper {
+            width: 100%;
+            position: relative;
+            padding-bottom: 100%; /* Genişlik kadar yükseklik ver (1:1) */
+        }
+        .square-inner {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+        }
+    </style>
+</head>
+<body class="text-slate-100 h-screen w-screen overflow-hidden flex flex-col">
+
+    <!-- Yükleme Ekranı -->
+    <div id="loading" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 text-white transition-opacity duration-500">
+        <div class="w-32 h-32 rounded-full overflow-hidden border-4 border-emerald-500 shadow-[0_0_40px_rgba(16,185,129,0.3)] animate-pulse-logo mb-6 bg-slate-900">
+            <img src="https://i.hizliresim.com/onswyvc.jpeg" class="w-full h-full object-cover" alt="FitRB Logo" onerror="this.style.display='none'"/>
+        </div>
+        <p class="text-xl font-bold text-white tracking-[0.2em]">FitRB PRO</p>
+        <p class="text-[10px] text-emerald-500 font-bold mt-2 uppercase tracking-widest">Sistem Hazırlanıyor...</p>
+    </div>
+
+    <div id="root" class="flex-1 flex flex-col h-full w-full"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- İKONLAR ---
+        const Icons = {
+            Dumbbell: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7.972-7.972a4 4 0 0 1 5.656 5.656L8.657 15.657"/><path d="m6 21 7.972-7.972a4 4 0 0 1 5.656 5.656L11.657 26.657"/></svg>,
+            Activity: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>,
+            ClipboardList: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>,
+            Search: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
+            TrendingUp: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+            TrendingDown: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>,
+            CheckCircle: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
+            Plus: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>,
+            X: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 18 18"/></svg>,
+            ChevronRight: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>,
+            Trash2: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>,
+            Ruler: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>,
+            Info: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>,
+            Play: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>,
+            RefreshCw: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>,
+            Calendar: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>,
+            Flame: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>,
+            Target: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>,
+            Youtube: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/></svg>
+        };
+
+        const CATEGORIES = ['Tümü', 'Göğüs', 'Sırt', 'Bacak', 'Kalça', 'Omuz', 'Ön Kol', 'Arka Kol', 'Karın', 'Cardio'];
+        
+        // --- 85+ HAREKET KÜTÜPHANESİ (FULL LİSTE) ---
+        const EXERCISE_LIBRARY = [
+            // GÖĞÜS
+            { id: 'ch1', name: 'Bench Press', category: 'Göğüs', image: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=400&q=80', desc: 'Sırt üstü yat, barı göğüs ucuna indir ve patlayıcı güçle it.' },
+            { id: 'ch2', name: 'Incline Dumbbell Press', category: 'Göğüs', image: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?w=400&q=80', desc: 'Sehpayı 30-45 derece dikleştir, üst göğüs odaklı itiş yap.' },
+            { id: 'ch3', name: 'Decline Press', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Decline', desc: 'Alt göğüs odaklı pres.' },
+            { id: 'ch4', name: 'Cable Crossover', category: 'Göğüs', image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=400&q=80', desc: 'Kablo sıkıştırma.' },
+            { id: 'ch5', name: 'Dumbbell Fly', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Fly', desc: 'Göğüs açış.' },
+            { id: 'ch6', name: 'Pec Deck Machine', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Pec+Deck', desc: 'Makine kelebek.' },
+            { id: 'ch7', name: 'Push Up (Şınav)', category: 'Göğüs', image: 'https://images.unsplash.com/photo-1598971639058-792962522e54?w=400&q=80', desc: 'Vücut ağırlığıyla itiş.' },
+            { id: 'ch8', name: 'Incline Push Up', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Incline+Pushup', desc: 'Eller yüksekte şınav.' },
+            { id: 'ch9', name: 'Decline Push Up', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Decline+Pushup', desc: 'Ayaklar yüksekte şınav.' },
+            { id: 'ch10', name: 'Dips', category: 'Göğüs', image: 'https://images.unsplash.com/photo-1598289431512-b97b0917affc?w=400&q=80', desc: 'Paralel bar itiş.' },
+            { id: 'ch11', name: 'Chest Press Machine', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Chest+Press', desc: 'Makine pres.' },
+            { id: 'ch12', name: 'Landmine Press', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Landmine', desc: 'Barın ucunu iterek üst göğüs çalışması.' },
+            { id: 'ch13', name: 'Svend Press', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Svend', desc: 'Plakayı göğüs hizasında sıkıştırarak ileri it.' },
+            { id: 'ch14', name: 'Pullover', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Pullover', desc: 'Dambılı baş arkasına indirip göğüsle kaldır.' },
+            { id: 'ch15', name: 'Floor Press', category: 'Göğüs', image: 'https://placehold.co/400x400/1e293b/10b981?text=Floor+Press', desc: 'Yerde dambıl pres.' },
+
+            // SIRT
+            { id: 'bk1', name: 'Pull Up (Barfiks)', category: 'Sırt', image: 'https://images.unsplash.com/photo-1526506118085-60ce8714f8c5?w=400&q=80', desc: 'Geniş tutuşla kendini çenene kadar çek.' },
+            { id: 'bk2', name: 'Lat Pulldown', category: 'Sırt', image: 'https://images.unsplash.com/photo-1603287681836-e074fb55d699?w=400&q=80', desc: 'Makinede sırta çekiş.' },
+            { id: 'bk3', name: 'Seated Cable Row', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Seated+Row', desc: 'Oturarak mideye çekiş.' },
+            { id: 'bk4', name: 'Bent Over Barbell Row', category: 'Sırt', image: 'https://images.unsplash.com/photo-1517963879466-e925ac69a626?w=400&q=80', desc: 'Bar ile eğilerek çekiş.' },
+            { id: 'bk5', name: 'Single Arm Dumbbell Row', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=One+Arm+Row', desc: 'Tek kol dambıl çekiş.' },
+            { id: 'bk6', name: 'T-Bar Row', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=T-Bar', desc: 'T-Bar istasyonunda çekiş.' },
+            { id: 'bk7', name: 'Deadlift', category: 'Sırt', image: 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=400&q=80', desc: 'Yerden ağırlık kaldırma.' },
+            { id: 'bk8', name: 'Face Pull', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Face+Pull', desc: 'Yüze çekiş (Arka omuz/Sırt).' },
+            { id: 'bk9', name: 'Hyperextension', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Hyper', desc: 'Bel ve sırt güçlendirme.' },
+            { id: 'bk10', name: 'Straight Arm Pulldown', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Straight+Arm', desc: 'Kollar düz aşağı çekiş.' },
+            { id: 'bk11', name: 'Chin Up', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Chin+Up', desc: 'Avuç içi sana dönük barfiks.' },
+            { id: 'bk12', name: 'Reverse Fly', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Reverse+Fly', desc: 'Eğilerek ters açış.' },
+            { id: 'bk13', name: 'Rack Pull', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Rack+Pull', desc: 'Yarım deadlift.' },
+            { id: 'bk14', name: 'Good Morning', category: 'Sırt', image: 'https://placehold.co/400x400/1e293b/10b981?text=Good+Morning', desc: 'Bar ensede öne eğilme.' },
+
+            // BACAK
+            { id: 'lg1', name: 'Squat', category: 'Bacak', image: 'https://images.unsplash.com/photo-1574680178050-55c6a6a96e0a?w=400&q=80', desc: 'Çömelme.' },
+            { id: 'lg2', name: 'Leg Press', category: 'Bacak', image: 'https://images.unsplash.com/photo-1434608519344-49d77a699e1d?w=400&q=80', desc: 'Bacak itiş makinesi.' },
+            { id: 'lg3', name: 'Leg Extension', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Leg+Ext', desc: 'Ön bacak uzatma.' },
+            { id: 'lg4', name: 'Lying Leg Curl', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Leg+Curl', desc: 'Arka bacak bükme.' },
+            { id: 'lg5', name: 'Romanian Deadlift', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=RDL', desc: 'Arka bacak ve kalça odaklı deadlift.' },
+            { id: 'lg6', name: 'Walking Lunge', category: 'Bacak', image: 'https://images.unsplash.com/photo-1538805060504-d1d61caca8b1?w=400&q=80', desc: 'Yürüyerek lunge.' },
+            { id: 'lg7', name: 'Bulgarian Split Squat', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Split+Squat', desc: 'Tek bacak arkada squat.' },
+            { id: 'lg8', name: 'Hip Thrust', category: 'Kalça', image: 'https://placehold.co/400x400/1e293b/10b981?text=Hip+Thrust', desc: 'Kalça kaldırma (Bar ile).' },
+            { id: 'lg9', name: 'Glute Bridge', category: 'Kalça', image: 'https://placehold.co/400x400/1e293b/10b981?text=Bridge', desc: 'Yerde kalça kaldırma.' },
+            { id: 'lg10', name: 'Calf Raise', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Calf', desc: 'Baldır kaldırma.' },
+            { id: 'lg11', name: 'Sumo Squat', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Sumo', desc: 'Geniş bacak squat.' },
+            { id: 'lg12', name: 'Goblet Squat', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Goblet', desc: 'Dambıl önde squat.' },
+            { id: 'lg13', name: 'Abductor Machine', category: 'Kalça', image: 'https://placehold.co/400x400/1e293b/10b981?text=Abductor', desc: 'Bacak dışa açma.' },
+            { id: 'lg14', name: 'Adductor Machine', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Adductor', desc: 'Bacak içe kapama.' },
+            { id: 'lg15', name: 'Hack Squat', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Hack+Squat', desc: 'Makine destekli squat.' },
+            { id: 'lg16', name: 'Step Up', category: 'Bacak', image: 'https://placehold.co/400x400/1e293b/10b981?text=Step+Up', desc: 'Kutuya çıkma.' },
+            
+            // OMUZ
+            { id: 'sh1', name: 'Overhead Press', category: 'Omuz', image: 'https://images.unsplash.com/photo-1541534741688-6078c6bfb5c5?w=400&q=80', desc: 'Omuz pres.' },
+            { id: 'sh2', name: 'Dumbbell Shoulder Press', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Db+Press', desc: 'Dambıl omuz pres.' },
+            { id: 'sh3', name: 'Lateral Raise', category: 'Omuz', image: 'https://images.unsplash.com/photo-1532384748853-8f54a8f476e2?w=400&q=80', desc: 'Yana açış.' },
+            { id: 'sh4', name: 'Front Raise', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Front+Raise', desc: 'Öne kaldırma.' },
+            { id: 'sh5', name: 'Bent Over Lateral Raise', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Rear+Delt', desc: 'Arka omuz açış.' },
+            { id: 'sh6', name: 'Upright Row', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Upright', desc: 'Çeneye çekiş.' },
+            { id: 'sh7', name: 'Arnold Press', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Arnold', desc: 'Dönerek omuz pres.' },
+            { id: 'sh8', name: 'Shrugs', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Shrugs', desc: 'Omuz silkme (Trapez).' },
+            { id: 'sh9', name: 'Cable Lateral Raise', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Cable+Lat', desc: 'Kabloda yana açış.' },
+            { id: 'sh10', name: 'Landmine Press One Arm', category: 'Omuz', image: 'https://placehold.co/400x400/1e293b/10b981?text=Landmine+Press', desc: 'Tek kol bar itiş.' },
+
+            // KOL
+            { id: 'ar1', name: 'Barbell Curl', category: 'Ön Kol', image: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?w=400&q=80', desc: 'Bar ile pazu.' },
+            { id: 'ar2', name: 'Dumbbell Curl', category: 'Ön Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Db+Curl', desc: 'Dambıl pazu.' },
+            { id: 'ar3', name: 'Hammer Curl', category: 'Ön Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Hammer', desc: 'Çekiç tutuş.' },
+            { id: 'ar4', name: 'Preacher Curl', category: 'Ön Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Preacher', desc: 'Destekli pazu.' },
+            { id: 'ar5', name: 'Concentration Curl', category: 'Ön Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Concentration', desc: 'Konsantre pazu.' },
+            { id: 'ar6', name: 'Cable Bicep Curl', category: 'Ön Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Cable+Curl', desc: 'Kabloda pazu.' },
+            { id: 'tr1', name: 'Tricep Pushdown', category: 'Arka Kol', image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=400&q=80', desc: 'Kablo itiş.' },
+            { id: 'tr2', name: 'Skullcrusher', category: 'Arka Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Skullcrusher', desc: 'Alna pres.' },
+            { id: 'tr3', name: 'Overhead Extension', category: 'Arka Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Overhead', desc: 'Baş üstü uzatma.' },
+            { id: 'tr4', name: 'Bench Dips', category: 'Arka Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Bench+Dips', desc: 'Sehpada dips.' },
+            { id: 'tr5', name: 'Kickback', category: 'Arka Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Kickback', desc: 'Geri itiş.' },
+            { id: 'tr6', name: 'Close Grip Bench Press', category: 'Arka Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Close+Grip', desc: 'Dar tutuş pres.' },
+            { id: 'tr7', name: 'Rope Pushdown', category: 'Arka Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Rope+Push', desc: 'Halat ile itiş.' },
+            { id: 'wr1', name: 'Wrist Curl', category: 'Ön Kol', image: 'https://placehold.co/400x400/1e293b/10b981?text=Wrist', desc: 'Bilek bükme.' },
+
+            // KARIN
+            { id: 'ab1', name: 'Plank', category: 'Karın', image: 'https://images.unsplash.com/photo-1566241440091-ec10de8db2e1?w=400&q=80', desc: 'Sabit duruş.' },
+            { id: 'ab2', name: 'Crunch', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Crunch', desc: 'Yarım mekik.' },
+            { id: 'ab3', name: 'Leg Raise', category: 'Karın', image: 'https://images.unsplash.com/photo-1598289431512-b97b0917affc?w=400&q=80', desc: 'Bacak kaldırma.' },
+            { id: 'ab4', name: 'Russian Twist', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Russian', desc: 'Yanlara dönüş.' },
+            { id: 'ab5', name: 'Bicycle Crunch', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Bicycle', desc: 'Bisiklet mekik.' },
+            { id: 'ab6', name: 'Mountain Climber', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Mountain', desc: 'Dağ tırmanışı.' },
+            { id: 'ab7', name: 'Hanging Leg Raise', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Hanging', desc: 'Asılarak bacak kaldırma.' },
+            { id: 'ab8', name: 'Ab Roller', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Roller', desc: 'Tekerlek ile uzama.' },
+            { id: 'ab9', name: 'Side Plank', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=Side+Plank', desc: 'Yan duruş.' },
+            { id: 'ab10', name: 'V-Up', category: 'Karın', image: 'https://placehold.co/400x400/1e293b/10b981?text=V-Up', desc: 'V şeklinde kapanma.' },
+
+            // CARDIO
+            { id: 'cd1', name: 'Koşu Bandı', category: 'Cardio', image: 'https://images.unsplash.com/photo-1538805060504-d1d61caca8b1?w=400&q=80', desc: 'Yürüyüş veya koşu.' },
+            { id: 'cd2', name: 'Bisiklet', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Cycling', desc: 'Pedal çevirme.' },
+            { id: 'cd3', name: 'Eliptik', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Elliptical', desc: 'Eklemlere baskı yapmadan kondisyon.' },
+            { id: 'cd4', name: 'Kürek (Rowing)', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Rowing', desc: 'Kürek çekme.' },
+            { id: 'cd5', name: 'İp Atlama', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Rope', desc: 'İp atlama.' },
+            { id: 'fn1', name: 'Burpees', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Burpees', desc: 'Eğil, şınav al, zıpla.' },
+            { id: 'fn2', name: 'Box Jump', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Box+Jump', desc: 'Kutuya zıplama.' },
+            { id: 'fn3', name: 'Battle Ropes', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Battle+Ropes', desc: 'Halat sallama.' },
+            { id: 'fn4', name: 'Kettlebell Swing', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Swing', desc: 'Kettlebell savurma.' },
+            { id: 'fn5', name: 'Jumping Jacks', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Jacks', desc: 'Zıplayarak aç kapa.' },
+            { id: 'fn6', name: 'Step Up', category: 'Cardio', image: 'https://placehold.co/400x400/1e293b/10b981?text=Step', desc: 'Kutuya inip çıkma.' }
+        ];
+
+        const getYoutubeLink = (name) => `https://www.youtube.com/results?search_query=${encodeURIComponent(name + " nasil yapilir exercise tutorial")}`;
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [attendance, setAttendance] = useState({});
+            const [measurements, setMeasurements] = useState([]);
+            const [programs, setPrograms] = useState([]);
+            const [targetWeight, setTargetWeight] = useState('');
+
+            useEffect(() => {
+                try {
+                    const sA = localStorage.getItem('fit_attendance');
+                    const sM = localStorage.getItem('fit_measurements');
+                    const sP = localStorage.getItem('fit_programs');
+                    const sT = localStorage.getItem('fit_target');
+                    if(sA) setAttendance(JSON.parse(sA));
+                    if(sM) setMeasurements(JSON.parse(sM));
+                    if(sP) setPrograms(JSON.parse(sP));
+                    if(sT) setTargetWeight(sT);
+                } catch(e){}
+                setTimeout(()=>{document.getElementById('loading').style.opacity='0'; setTimeout(()=>document.getElementById('loading').style.display='none',500)},600);
+            }, []);
+
+            useEffect(() => {
+                try {
+                    localStorage.setItem('fit_attendance', JSON.stringify(attendance));
+                    localStorage.setItem('fit_measurements', JSON.stringify(measurements));
+                    localStorage.setItem('fit_programs', JSON.stringify(programs));
+                    if(targetWeight) localStorage.setItem('fit_target', targetWeight);
+                } catch(e){}
+            }, [attendance, measurements, programs, targetWeight]);
+
+            const renderContent = () => {
+                switch (activeTab) {
+                    case 'dashboard': return <Dashboard attendance={attendance} setAttendance={setAttendance} measurements={measurements} targetWeight={targetWeight} />;
+                    case 'workout': return <WorkoutHub programs={programs} setPrograms={setPrograms} />;
+                    case 'progress': return <ProgressTracker measurements={measurements} setMeasurements={setMeasurements} targetWeight={targetWeight} setTargetWeight={setTargetWeight} />;
+                    default: return <Dashboard />;
+                }
+            };
+
+            return (
+                <div className="flex flex-col h-full bg-slate-950 overflow-hidden">
+                    <div className="safe-top bg-slate-900/80 backdrop-blur-md border-b border-slate-800 z-30 shrink-0">
+                        <div className="flex items-center justify-between p-4">
+                            <div className="flex items-center space-x-2">
+                                <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500 bg-slate-900">
+                                    <img src="https://i.hizliresim.com/onswyvc.jpeg" className="w-full h-full object-cover" alt="Logo" onerror="this.style.display='none'"/>
+                                </div>
+                                <h1 className="text-lg font-bold text-white">FitRB <span className="text-emerald-500 text-xs align-top">PRO</span></h1>
+                            </div>
+                            <button onClick={() => { if(confirm('Verileri sıfırla?')) { localStorage.clear(); location.reload(); } }} className="text-slate-500 hover:text-red-400"><Icons.RefreshCw className="w-5 h-5" /></button>
+                        </div>
+                    </div>
+                    <div className="flex-1 overflow-hidden relative">
+                        <div className="h-full w-full overflow-y-auto pb-24">
+                           {renderContent()}
+                        </div>
+                    </div>
+                    <nav className="safe-bottom fixed bottom-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40">
+                        <div className="flex justify-around items-center py-2">
+                            <NavButton icon={Icons.Activity} label="Durum" isActive={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
+                            <NavButton icon={Icons.Dumbbell} label="Antrenman" isActive={activeTab === 'workout'} onClick={() => setActiveTab('workout')} />
+                            <NavButton icon={Icons.TrendingUp} label="Gelişim" isActive={activeTab === 'progress'} onClick={() => setActiveTab('progress')} />
+                        </div>
+                    </nav>
+                </div>
+            );
+        }
+
+        const NavButton = ({ icon: Icon, label, isActive, onClick }) => (
+            <button onClick={onClick} className={`flex flex-col items-center gap-1 p-2 w-20 transition-all ${isActive ? 'text-emerald-400' : 'text-slate-500'}`}>
+                <Icon className={`w-6 h-6 ${isActive ? '-translate-y-1' : ''} transition-transform`} />
+                <span className="text-[10px] font-medium">{label}</span>
+            </button>
+        );
+
+        // --- DASHBOARD ---
+        function Dashboard({ attendance, setAttendance, measurements, targetWeight }) {
+            const [greeting, setGreeting] = useState("Merhaba Şampiyon!");
+            useEffect(() => {
+                const g = ["Merhaba Şampiyon!", "Hadi Başlayalım!", "Bugün Senin Günün!", "Sınırları Zorla!", "Harekete Geç!", "Bahane Yok!", "Efsane Ol!", "Gücünü Hisset!"];
+                setGreeting(g[Math.floor(Math.random() * g.length)]);
+            }, []);
+            const today = new Date().toISOString().split('T')[0];
+            const toggleCheckIn = () => setAttendance(prev => { const n={...prev}; if(n[today]) delete n[today]; else n[today]=true; return n; });
+            const days = Array.from({length:7},(_,i)=>{
+                const d=new Date(); d.setDate(d.getDate()-(6-i)); 
+                return { date: d.toISOString().split('T')[0], name: d.toLocaleDateString('tr-TR',{weekday:'short'}).slice(0,3) };
+            });
+            let streak = 0;
+            for(let i=0; i<365; i++) { const d=new Date(); d.setDate(d.getDate()-i); if(attendance[d.toISOString().split('T')[0]]) streak++; else if(i>0) break; }
+
+            return (
+                <div className="p-5 space-y-6 animate-fade-up">
+                    <div className="flex justify-between items-end">
+                        <div><h2 className="text-2xl font-bold text-white">{greeting}</h2><p className="text-slate-400 text-sm">{streak>2?`${streak} gündür durmuyorsun! 🔥`:'Bugün spora gidecek misin?'}</p></div>
+                    </div>
+                    <div onClick={toggleCheckIn} className={`p-6 rounded-2xl border-2 flex items-center justify-between transition-all cursor-pointer active:scale-95 ${attendance[today]?'bg-emerald-900/20 border-emerald-500':'bg-slate-900 border-slate-800'}`}>
+                        <div><div className={`text-lg font-bold ${attendance[today]?'text-emerald-400':'text-white'}`}>{attendance[today]?'Antrenman Bitti!':'Spora Gittim'}</div><div className="text-xs text-slate-400 mt-1">{attendance[today]?'Yarın görüşürüz.':'Dokun ve tamamla.'}</div></div>
+                        <div className={`w-12 h-12 rounded-full flex items-center justify-center ${attendance[today]?'bg-emerald-500 text-slate-900':'bg-slate-800 text-slate-600'}`}><Icons.CheckCircle className="w-7 h-7"/></div>
+                    </div>
+                    <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                        <div className="flex items-center text-xs font-bold text-slate-400 uppercase mb-4"><Icons.Calendar className="w-4 h-4 mr-2"/> Haftalık İstikrar</div>
+                        <div className="flex justify-between">{days.map(d=><div key={d.date} className="flex flex-col items-center gap-2"><span className={`text-[10px] font-bold uppercase ${d.date===today?'text-emerald-400':'text-slate-500'}`}>{d.name}</span><div className={`w-2.5 h-2.5 rounded-full transition-all ${attendance[d.date]?'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.6)] scale-110':'bg-slate-800'}`}></div></div>)}</div>
+                    </div>
+                    <MotivationChart measurements={measurements} targetWeight={targetWeight}/>
+                </div>
+            );
+        }
+
+        const MotivationChart = ({ measurements, targetWeight }) => {
+            if(!measurements || measurements.length===0) return <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 text-center"><div className="bg-slate-800 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-500"><Icons.TrendingUp/></div><p className="text-slate-400 text-sm">Grafik için ölçüm gir.</p></div>;
+            const sorted = [...measurements].sort((a,b)=>(new Date(a.date)-new Date(b.date))||(a.id-b.id));
+            const data = sorted.slice(-10);
+            const weights = data.map(d=>parseFloat(d.weight));
+            const cur = weights[weights.length-1];
+            const prev = weights.length>1 ? weights[weights.length-2] : cur;
+            const target = targetWeight ? parseFloat(targetWeight) : null;
+            let goalType = (target && target>sorted[0].weight) ? 'gain' : 'lose';
+            const isPos = goalType==='lose' ? (cur<=prev) : (cur>=prev);
+            const col = isPos ? '#10b981' : '#ef4444';
+            const min = Math.min(...weights)-1; const max = Math.max(...weights)+1; const rng = max-min||1;
+            const pts = weights.map((w,i)=>`${weights.length===1?50:(i/(weights.length-1))*100},${100-((w-min)/rng)*100}`).join(' ');
+            let msg = "İlk adım atıldı! 🚀";
+            if(target) { const diff=Math.abs(cur-target).toFixed(1); if(cur===target) msg="TEBRİKLER! Hedefe ulaştın! 🎉"; else if(weights.length>1) msg=isPos?`Süper! Hedefe ${diff} kg kaldı.`:`Pes etme! Hedefe ${diff} kg var.`; } else if(weights.length>1) msg=isPos?"Harika gidiyorsun! 🔥":"Toparlama zamanı! 💪";
+
+            return (
+                <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 relative overflow-hidden">
+                    <div className="flex justify-between items-start mb-4 relative z-10">
+                        <div><h3 className="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-1">{target?`HEDEF: ${target} kg`:'HEDEF YOK'}</h3><div className="flex items-baseline gap-2"><span className="text-3xl font-bold text-white">{cur} <span className="text-sm font-normal text-slate-500">kg</span></span>{weights.length>1 && <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">{cur<prev?'▼':'▲'} {Math.abs(cur-prev).toFixed(1)}</span>}</div></div>
+                        {weights.length>1 ? (cur<prev?<Icons.TrendingDown style={{color:col}} className="w-8 h-8"/>:<Icons.TrendingUp style={{color:col}} className="w-8 h-8"/>) : <Icons.Activity className="w-8 h-8 text-slate-600"/>}
+                    </div>
+                    <div className="h-24 w-full relative z-10"><svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible">{weights.length>1 && <polyline points={pts} fill="none" stroke={col} strokeWidth="3" strokeLinecap="round" className="chart-line"/>}{weights.map((w,i)=><circle key={i} cx={weights.length===1?50:(i/(weights.length-1))*100} cy={100-((w-min)/rng)*100} r="4" fill={col} stroke="#020617" strokeWidth="2"/>)}</svg></div>
+                    <div className="mt-3 text-center"><p className="text-xs text-slate-300 italic font-medium">"{msg}"</p></div>
+                </div>
+            );
+        }
+
+        // --- ANTRENMAN MERKEZİ (YENİLENMİŞ & GELİŞMİŞ) ---
+        function WorkoutHub({ programs, setPrograms }) {
+            const [mode, setMode] = useState('browse');
+            const [search, setSearch] = useState('');
+            const [filter, setFilter] = useState('Tümü');
+            const [selectedEx, setSelectedEx] = useState(null);
+            const [newProgName, setNewProgName] = useState('');
+            const [selectedIds, setSelectedIds] = useState([]);
+            const [activeProg, setActiveProg] = useState(null);
+
+            const filtered = EXERCISE_LIBRARY.filter(ex => ex.name.toLowerCase().includes(search.toLowerCase()) && (filter==='Tümü'||ex.category===filter));
+
+            const toggleSel = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x=>x!==id) : [...prev,id]);
+            
+            const saveProg = () => {
+                if(!newProgName.trim() || selectedIds.length===0) return alert('İsim ve hareket seç.');
+                // Yeni program yapısı: exercises arrayinde id ve notlar olacak
+                const newExercises = selectedIds.map(id => ({ id, sets: '', reps: '' }));
+                setPrograms([...programs, { id: Date.now().toString(), name: newProgName, exercises: newExercises }]);
+                setMode('browse'); setNewProgName(''); setSelectedIds([]);
+            };
+
+            const deleteProg = () => {
+                if(confirm('Programı silmek istediğine emin misin?')) {
+                    setPrograms(programs.filter(p => p.id !== activeProg.id));
+                    setMode('browse'); setActiveProg(null);
+                }
+            };
+
+            // Programdaki hareketin notlarını güncelle
+            const updateProgNote = (exIndex, field, value) => {
+                const updatedProg = { ...activeProg };
+                updatedProg.exercises[exIndex][field] = value;
+                // State güncelleme (tüm programlar listesinde de güncellememiz lazım)
+                setPrograms(programs.map(p => p.id === activeProg.id ? updatedProg : p));
+                setActiveProg(updatedProg);
+            };
+
+            // Kare Kutu Bileşeni
+            const ExerciseTile = ({ ex, isSelected, onClick }) => (
+                <div onClick={onClick} className={`square-wrapper bg-slate-800 rounded-xl overflow-hidden cursor-pointer active:scale-95 transition-all relative border ${isSelected ? 'border-emerald-500 ring-2 ring-emerald-500/50' : 'border-slate-700'}`}>
+                    <div className="square-inner">
+                        <img src={ex.image} className={`w-full h-full object-cover transition-opacity duration-300 ${isSelected?'opacity-40':'opacity-90'}`} loading="lazy" onError={(e)=>{e.target.src=`https://placehold.co/400x400/1e293b/10b981?text=${encodeURIComponent(ex.name)}`}}/>
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent"></div>
+                        <span className="absolute top-2 right-2 text-[9px] font-bold text-emerald-400 bg-slate-900/80 backdrop-blur px-2 py-0.5 rounded border border-emerald-500/20">{ex.category}</span>
+                        <div className="absolute bottom-0 left-0 w-full p-3"><h4 className={`font-bold text-xs leading-tight ${isSelected?'text-emerald-400':'text-white'}`}>{ex.name}</h4></div>
+                        {isSelected && <div className="absolute inset-0 flex items-center justify-center"><div className="bg-emerald-500 rounded-full p-2 shadow-xl animate-bounce"><Icons.CheckCircle className="text-slate-900 w-6 h-6"/></div></div>}
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="flex flex-col h-full animate-fade-up bg-slate-950">
+                    <div className="p-4 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+                        {mode === 'browse' && (
+                            <div className="space-y-4">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">ANTRENMAN</h3>
+                                    <button onClick={()=>setMode('create')} className="bg-emerald-500 text-slate-900 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-emerald-400"><Icons.Plus className="w-3 h-3"/> PROGRAM EKLE</button>
+                                </div>
+                                {programs.length > 0 && (
+                                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                                        {programs.map(p => (
+                                            <div key={p.id} onClick={()=>{setActiveProg(p); setMode('view_program')}} className="min-w-[140px] bg-gradient-to-br from-slate-800 to-slate-900 p-3 rounded-xl border border-slate-700 flex flex-col justify-between h-20 active:scale-95 transition-transform cursor-pointer">
+                                                <span className="font-bold text-white text-sm truncate">{p.name}</span>
+                                                <div className="flex items-center text-xs text-slate-500 gap-1"><Icons.Dumbbell className="w-3 h-3"/> {p.exercises.length} Hareket</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="space-y-2">
+                                    <div className="relative">
+                                        <Icons.Search className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
+                                        <input type="text" placeholder="Hareket ara..." className="w-full bg-slate-950 border border-slate-700 text-white pl-10 pr-4 py-2.5 rounded-xl focus:border-emerald-500 outline-none text-sm" value={search} onChange={e=>setSearch(e.target.value)} />
+                                    </div>
+                                    <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                                        {CATEGORIES.map(c => <button key={c} onClick={()=>setFilter(c)} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold whitespace-nowrap border transition-colors ${filter===c?'bg-emerald-500 text-slate-900 border-emerald-500':'bg-slate-900 border-slate-700 text-slate-400'}`}>{c.toUpperCase()}</button>)}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {mode === 'create' && (
+                            <div className="space-y-3">
+                                <div className="flex justify-between items-center">
+                                    <button onClick={()=>setMode('browse')} className="text-slate-400 p-1"><Icons.X /></button>
+                                    <span className="font-bold text-white">Yeni Program</span>
+                                    <span className="text-emerald-500 text-xs font-bold">{selectedIds.length} Seçildi</span>
+                                </div>
+                                <input className="w-full bg-slate-950 p-3 rounded-xl text-white border border-slate-700 outline-none focus:border-emerald-500" placeholder="Program Adı (Örn: Sırt Günü)" value={newProgName} onChange={e=>setNewProgName(e.target.value)} />
+                            </div>
+                        )}
+
+                        {mode === 'view_program' && activeProg && (
+                            <div className="flex justify-between items-center">
+                                <div className="flex items-center gap-2" onClick={()=>setMode('browse')}>
+                                    <Icons.ChevronRight className="rotate-180 text-slate-400 w-6 h-6" />
+                                    <span className="font-bold text-white text-lg">{activeProg.name}</span>
+                                </div>
+                                <button onClick={deleteProg} className="text-red-400 p-2 bg-red-400/10 rounded-lg"><Icons.Trash2 className="w-5 h-5"/></button>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="p-4 pb-32 overflow-y-auto">
+                        {/* LISTELEME MODU */}
+                        {(mode === 'browse' || mode === 'create') && (
+                            <div className="grid grid-cols-2 gap-4">
+                                {filtered.map(ex => (
+                                    <ExerciseTile key={ex.id} ex={ex} isSelected={mode==='create' && selectedIds.includes(ex.id)} onClick={()=>{if(mode==='create') toggleSel(ex.id); else setSelectedEx(ex);}} />
+                                ))}
+                            </div>
+                        )}
+
+                        {/* PROGRAM DETAY MODU */}
+                        {mode === 'view_program' && activeProg && (
+                            <div className="space-y-4">
+                                {activeProg.exercises.map((item, idx) => {
+                                    // Eski sürüm uyumluluğu: item bir ID stringi olabilir veya {id, sets, reps} objesi
+                                    const exId = typeof item === 'string' ? item : item.id;
+                                    const sets = typeof item === 'string' ? '' : item.sets;
+                                    const reps = typeof item === 'string' ? '' : item.reps;
+                                    const ex = EXERCISE_LIBRARY.find(e => e.id === exId);
+                                    
+                                    if(!ex) return null;
+                                    return (
+                                        <div key={idx} className="bg-slate-900 rounded-xl border border-slate-800 p-4 flex flex-col gap-3">
+                                            <div className="flex items-center gap-4" onClick={() => setSelectedEx(ex)}>
+                                                <div className="w-16 h-16 rounded-lg bg-slate-800 overflow-hidden shrink-0 border border-slate-700 relative">
+                                                    <img src={ex.image} className="w-full h-full object-cover" onError={(e)=>{e.target.src=`https://placehold.co/100x100/1e293b/10b981?text=Img`}} />
+                                                    <div className="absolute inset-0 bg-black/20"></div>
+                                                </div>
+                                                <div className="flex-1">
+                                                    <div className="font-bold text-white text-sm">{ex.name}</div>
+                                                    <div className="text-xs text-emerald-500">{ex.category}</div>
+                                                </div>
+                                                <Icons.Info className="text-slate-600 w-5 h-5" />
+                                            </div>
+                                            {/* SET/TEKRAR GİRİŞ ALANI */}
+                                            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+                                                <div>
+                                                    <label className="text-[10px] text-slate-500 font-bold uppercase">Set</label>
+                                                    <input type="text" placeholder="-" className="w-full bg-slate-950 border border-slate-700 rounded p-1 text-center text-white text-sm focus:border-emerald-500 outline-none" value={sets} onChange={(e) => updateProgNote(idx, 'sets', e.target.value)} />
+                                                </div>
+                                                <div>
+                                                    <label className="text-[10px] text-slate-500 font-bold uppercase">Tekrar</label>
+                                                    <input type="text" placeholder="-" className="w-full bg-slate-950 border border-slate-700 rounded p-1 text-center text-white text-sm focus:border-emerald-500 outline-none" value={reps} onChange={(e) => updateProgNote(idx, 'reps', e.target.value)} />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* KAYDET BUTONU */}
+                    {mode === 'create' && (
+                        <div className="fixed bottom-20 left-0 w-full p-4 bg-gradient-to-t from-slate-950 via-slate-950 to-transparent z-30">
+                            <button onClick={saveProg} className="w-full bg-emerald-500 text-slate-900 py-4 rounded-xl font-bold text-lg shadow-xl shadow-emerald-500/20 active:scale-95 transition-transform flex items-center justify-center gap-2"><Icons.CheckCircle className="w-5 h-5"/> Kaydet ({selectedIds.length})</button>
+                        </div>
+                    )}
+
+                    {/* DETAY MODALI */}
+                    {selectedEx && (
+                        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm animate-fade-in" onClick={()=>setSelectedEx(null)}>
+                            <div className="bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-slate-800 overflow-hidden flex flex-col max-h-[85vh] shadow-2xl" onClick={e=>e.stopPropagation()}>
+                                <div className="relative aspect-video shrink-0 bg-slate-800">
+                                    <img src={selectedEx.image} className="w-full h-full object-cover" onError={(e)=>{e.target.src=`https://placehold.co/600x400/1e293b/10b981?text=${selectedEx.name}`}} />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-transparent"></div>
+                                    <div onClick={()=>setSelectedEx(null)} className="absolute top-4 right-4 bg-black/50 p-2 rounded-full text-white backdrop-blur cursor-pointer hover:bg-black/70"><Icons.X className="w-6 h-6"/></div>
+                                    <div className="absolute bottom-4 left-4">
+                                        <span className="text-emerald-400 text-xs font-bold bg-emerald-500/10 px-3 py-1 rounded-full mb-2 inline-block border border-emerald-500/20">{selectedEx.category}</span>
+                                        <h3 className="text-3xl font-bold text-white">{selectedEx.name}</h3>
+                                    </div>
+                                </div>
+                                <div className="p-6 space-y-6 overflow-y-auto pb-20">
+                                    <a href={getYoutubeLink(selectedEx.name)} target="_blank" className="flex items-center justify-center w-full bg-red-600 hover:bg-red-700 text-white py-4 rounded-2xl font-bold transition-all shadow-lg shadow-red-600/20 active:scale-95">
+                                        <svg className="w-6 h-6 mr-2 fill-current" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg> YouTube'da İzle
+                                    </a>
+                                    <div className="bg-slate-800/50 p-5 rounded-2xl border border-slate-700">
+                                        <div className="flex items-center text-emerald-400 text-xs font-bold uppercase mb-3 tracking-wider"><Icons.Play className="w-4 h-4 mr-2 fill-current" /> Nasıl Yapılır?</div>
+                                        <p className="text-slate-300 text-sm leading-relaxed">{selectedEx.desc}</p>
+                                    </div>
+                                    <button onClick={()=>setSelectedEx(null)} className="w-full border border-slate-700 text-slate-400 py-3.5 rounded-xl font-bold text-sm active:bg-slate-800 transition-colors">Kapat</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function ProgressTracker({ measurements, setMeasurements, targetWeight, setTargetWeight }) {
+            const [view, setView] = useState('list');
+            const [data, setData] = useState({ weight: '', waist: '', arm: '', chest: '', hip: '', thigh: '', calf: '', shoulder: '', neck: '' });
+            const save = () => { if(!data.weight) return alert('Kilo girin'); setMeasurements([{id:Date.now(),date:new Date().toISOString().split('T')[0],...data},...measurements]); setView('list'); setData({weight:'',waist:'',arm:'',chest:'',hip:'',thigh:'',calf:'',shoulder:'',neck:''}); };
+            const labels = { weight:'Kilo (kg)', waist:'Bel', arm:'Kol', chest:'Göğüs', hip:'Kalça', thigh:'Bacak', calf:'Baldır', shoulder:'Omuz', neck:'Boyun' };
+
+            return (
+                <div className="p-4 flex flex-col h-full animate-fade-up">
+                    <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 mb-4">
+                        <div className="flex items-center justify-between mb-2"><label className="text-xs font-bold text-emerald-500 flex items-center gap-1"><Icons.Target className="w-3 h-3"/> HEDEF (KG)</label></div>
+                        <input type="number" placeholder="Örn: 75" className="w-full bg-slate-950 border border-slate-700 p-2.5 rounded-lg text-white text-sm font-bold outline-none focus:border-emerald-500" value={targetWeight} onChange={e=>setTargetWeight(e.target.value)} />
+                    </div>
+                    <div className="flex justify-between items-center mb-4">
+                        <h2 className="text-xl font-bold text-white">Vücut Analizi</h2>
+                        <button onClick={()=>setView(view==='list'?'add':'list')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 ${view==='add'?'bg-slate-800':'bg-blue-600'}`}>{view==='add'?<Icons.X className="w-4 h-4"/>:<Icons.Plus className="w-4 h-4"/>} {view==='add'?'İptal':'Ekle'}</button>
+                    </div>
+                    {view==='add' && <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 mb-4 animate-fade-up"><div className="grid grid-cols-2 gap-3 mb-3">{Object.keys(labels).map(k=><div key={k}><label className="text-[10px] text-slate-500 uppercase font-bold ml-1">{labels[k]}</label><input type="number" className="w-full bg-slate-950 border border-slate-700 p-2 rounded-lg text-white text-sm outline-none focus:border-emerald-500" value={data[k]} onChange={e=>setData({...data,[k]:e.target.value})}/></div>)}</div><button onClick={save} className="w-full bg-emerald-500 text-slate-900 py-3 rounded-lg font-bold text-sm">Kaydet</button></div>}
+                    <div className="flex-1 overflow-y-auto space-y-3 pb-32">
+                        {measurements.length===0 ? <div className="text-center text-slate-500 text-sm py-10">Kayıt yok.</div> : measurements.map((m,i)=><div key={i} className="bg-slate-900 p-4 rounded-xl border border-slate-800 relative overflow-hidden"><div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500"></div><div className="flex justify-between mb-2 pl-2 border-b border-slate-800 pb-2"><span className="text-xs text-slate-400 font-medium">{new Date(m.date).toLocaleDateString('tr-TR')}</span><span className="text-blue-400 font-bold text-lg">{m.weight} kg</span></div><div className="grid grid-cols-3 gap-2 text-center pl-2 text-[10px] text-slate-500">{m.waist&&<div>BEL<div className="text-slate-200 text-xs">{m.waist}</div></div>}{m.arm&&<div>KOL<div className="text-slate-200 text-xs">{m.arm}</div></div>}{m.chest&&<div>GÖĞÜS<div className="text-slate-200 text-xs">{m.chest}</div></div>}</div></div>)}
+                    </div>
+                </div>
+            )
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
